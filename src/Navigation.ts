@@ -2,7 +2,7 @@
  * @since 0.30.0
  */
 import type { Effect } from "effect"
-import { notFound, permanentRedirect, redirect } from "next/navigation.js"
+import { notFound, permanentRedirect, redirect } from "next/dist/client/components/navigation.react-server.js"
 import * as RequestContext from "./RequestContext.js"
 
 /**

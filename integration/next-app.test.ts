@@ -243,6 +243,13 @@ describe("real Next.js integration", () => {
     expect(response.headers.get("location")).toBe("/redirect-target")
   })
 
+  it("preserves redirect control flow in a real route handler", async () => {
+    const response = await fetch(`${baseUrl}/api/redirect`, { redirect: "manual" })
+
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toContain("/redirect-target")
+  })
+
   it("preserves notFound control flow in a real Next page", async () => {
     const response = await fetch(`${baseUrl}/not-found`)
     expect(response.status).toBe(404)

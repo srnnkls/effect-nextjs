@@ -13,7 +13,7 @@ vi.mock("next/headers.js", () => ({
   headers: () => Promise.resolve(new globalThis.Headers({ "x-request-id": request.current() }))
 }))
 
-vi.mock("next/navigation.js", () => ({
+vi.mock("next/dist/client/components/navigation.react-server.js", () => ({
   redirect: (path: string) => {
     throw new Error(`${path} for ${request.current()}`)
   }

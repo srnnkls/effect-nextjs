@@ -9,6 +9,7 @@ Write your Next.js App Router pages, layouts, server components, routes, and act
 - **Composable middlewares**: Add auth and other cross‑cutting concerns in a clear, reusable way.
 - **Works with Next.js**: `redirect`, `notFound`, and other control‑flow behaviors just work. Also provides Effect versions of the utilities.
 - **Safe routing**: Decode route params and search params with Effect Schema for safer handlers.
+- **Typed client props**: Pass `Option`, `DateTime` and schema classes from server to client components.
 - **Cache‑ready**: Plays well with `@mcrovero/effect-react-cache` (react-cache wrapper) across pages, layouts, and components.
 
 > [!WARNING]
@@ -201,10 +202,10 @@ You should always validate the params and search params with Effect Schema.
 
 ```ts
 import { BasePage } from "@/lib/runtime"
-import { decodeParamsUnknown, decodeSearchParamsUnknown } from "@mcrovero/effect-nextjs/Params"
+import { decodeParamsUnknown, decodeSearchParamsUnknown, type UncheckedParams } from "@mcrovero/effect-nextjs/Params"
 import { Effect, Schema } from "effect"
 
-const HomePage = Effect.fn("HomePage")((props) =>
+const HomePage = Effect.fn("HomePage")((props: { params: UncheckedParams; searchParams: UncheckedParams }) =>
   Effect.all([
     decodeParamsUnknown(Schema.Struct({ id: Schema.optional(Schema.String) }))(props.params),
     decodeSearchParamsUnknown(Schema.Struct({ name: Schema.optional(Schema.String) }))(props.searchParams)
@@ -259,11 +260,11 @@ const Page = Next.make("Home", layerApp).middleware(Wrapped)
 
 ### Stateful layers
 
-When using a stateful layer there is no clean way to dispose it safely on HMR in development. You should memoize the Next runtime on `globalThis` so it survives module reloads.
+`NextRuntime.make` keeps one runtime per process for layers that hold something open, such as a connection pool. Next.js evaluates a module once per route bundle and again on every hot reload; each evaluation finds the runtime that already runs under the key. When the process receives `SIGINT` or `SIGTERM` the runtime closes, and the signal then ends the process.
 
 ```ts
-import { Next } from "@mcrovero/effect-nextjs"
-import { Context, Effect, Layer, ManagedRuntime } from "effect"
+import { Next, NextRuntime } from "@mcrovero/effect-nextjs"
+import { Context, Effect, Layer } from "effect"
 
 export class StatefulService extends Context.Service<StatefulService, object>()("app/StatefulService", {
   make: Effect.gen(function* () {
@@ -273,34 +274,80 @@ export class StatefulService extends Context.Service<StatefulService, object>()(
   })
 }) {}
 
-const statefulKey = Symbol.for("app/statefulRuntime")
+export const statefulRuntime = NextRuntime.make("app", Layer.effect(StatefulService, StatefulService.make))
 
-export const statefulRuntime = ((globalThis as any)[statefulKey] ??= (() => {
-  const managedRuntime = ManagedRuntime.make(Layer.effect(StatefulService, StatefulService.make))
-  process.on("SIGINT", () => {
-    managedRuntime.dispose()
-  })
-  process.on("SIGTERM", () => {
-    managedRuntime.dispose()
-  })
-  return managedRuntime
-})()) as ManagedRuntime.ManagedRuntime<StatefulService, never>
-```
-
-Then you can use it directly using `Next.makeWithRuntime`.
-
-```ts
 export const BasePage = Next.makeWithRuntime("BasePage", statefulRuntime)
 ```
 
-Or you can extract the context you need from the stateful runtime and using it in a stateless layer.
-This way you'll get HMR for the stateless layer and clean disposal of the stateful runtime.
+A changed stateful layer takes effect when the process restarts. A layer that takes its context from the stateful runtime reloads with its module:
 
 ```ts
 const EphemeralLayer = Layer.effectContext(statefulRuntime.contextEffect)
 
 export const BasePage = Next.make("BasePage", EphemeralLayer)
 ```
+
+### Request context
+
+Next.js finds the current request through `AsyncLocalStorage`. A fiber that waits for something requests share, such as the start of the runtime or a pooled connection, resumes in the async context of the request that released it. A direct call to `headers()` there answers for that other request.
+
+`Next.build` keeps the context each request arrived in, and `Headers`, `Navigation` and `Cache` read from it. After `yield* Cookies` or `yield* Headers` the fiber is back in its own request, so a `cookies.set` that follows directly is safe. Call any other Next.js function that reads the request through `RequestContext`:
+
+```ts
+import { RequestContext } from "@mcrovero/effect-nextjs"
+import { updateTag } from "next/cache"
+import { connection } from "next/server"
+
+const refresh = Effect.fn("refresh")(function* () {
+  yield* RequestContext.promise(() => connection())
+  yield* RequestContext.sync(() => updateTag("plan"))
+})
+```
+
+### Client components
+
+React sends plain data from a server component to a client component. An instance of a schema class is refused. An `Option`, a `HashSet` or a `DateTime` is sent as its JSON, so the client component receives a lookalike or a string where its type promises the real thing.
+
+`ClientProps` carries such props through a schema. It lives in a module of its own, because the exports of a `"use client"` module are references on the server, not values.
+
+```ts
+// app/plan/plan-props.ts
+import { Schema } from "effect"
+
+export const PlanProps = Schema.Struct({
+  arrival: Schema.Option(Schema.String),
+  now: Schema.DateTimeUtc
+})
+```
+
+```tsx
+// app/plan/plan.tsx
+"use client"
+
+import * as ClientProps from "@mcrovero/effect-nextjs/ClientProps"
+import { DateTime, Option } from "effect"
+import { PlanProps } from "./plan-props"
+
+export const Plan = ClientProps.component(PlanProps, ({ arrival, now }) => (
+  <p>
+    {DateTime.formatIsoDateUtc(now)} {Option.getOrElse(arrival, () => "nothing")}
+  </p>
+))
+```
+
+```tsx
+// app/plan/page.tsx
+import * as ClientProps from "@mcrovero/effect-nextjs/ClientProps"
+
+const PlanPage = Effect.fn("PlanPage")(function* () {
+  const now = yield* DateTime.now
+  return <Plan {...ClientProps.encode(PlanProps, { arrival: Option.some("shift-7"), now })} />
+})
+
+export default BasePage.build(PlanPage)
+```
+
+A component accepts only props encoded with its own schema. The decoded props keep their identity until the server sends new ones, so they are safe as hook dependencies. Import `ClientProps` by its path in client modules; the index is for the server. For state that lives in the client, use `@effect/atom-react`.
 
 ### Next.js Route Props Helpers Integration
 

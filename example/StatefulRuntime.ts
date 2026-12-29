@@ -1,5 +1,6 @@
-import { Context, Effect, Layer, ManagedRuntime } from "effect"
+import { Context, Effect, Layer } from "effect"
 import * as Next from "../src/Next.js"
+import * as NextRuntime from "../src/NextRuntime.js"
 
 export class StatefulService extends Context.Service<StatefulService, object>()("app/StatefulService", {
   make: Effect.gen(function*() {
@@ -8,11 +9,7 @@ export class StatefulService extends Context.Service<StatefulService, object>()(
   })
 }) {}
 
-const statefulKey = Symbol.for("app/statefulRuntime")
-
-export const statefulRuntime = ((globalThis as any)[statefulKey] ??= ManagedRuntime.make(
-  Layer.effect(StatefulService, StatefulService.make)
-)) as ManagedRuntime.ManagedRuntime<StatefulService, never>
+export const statefulRuntime = NextRuntime.make("app", Layer.effect(StatefulService, StatefulService.make))
 
 export const BasePage = Next.makeWithRuntime("BasePage", statefulRuntime)
 

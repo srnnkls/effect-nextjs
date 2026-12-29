@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 
-type NextBaseParams = Promise<
+/** What Next.js passes a page as `params` and `searchParams`: text nobody has checked. */
+export type UncheckedParams = Promise<
   Record<string, string | Array<string> | undefined>
 >
 
@@ -9,7 +10,7 @@ type NextBaseParams = Promise<
  * @category params
  */
 export const decodeParamsUnknown =
-  <S extends Schema.Codec<any, any, any, any>, P extends NextBaseParams>(schema: S) => (params: P) =>
+  <S extends Schema.Codec<any, any, any, any>, P extends UncheckedParams>(schema: S) => (params: P) =>
     Effect.promise(() => params).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(schema))
     )
@@ -19,7 +20,7 @@ export const decodeParamsUnknown =
  * @category params
  */
 export const decodeSearchParamsUnknown =
-  <S extends Schema.Codec<any, any, any, any>, P extends NextBaseParams>(schema: S) => (searchParams: P) =>
+  <S extends Schema.Codec<any, any, any, any>, P extends UncheckedParams>(schema: S) => (searchParams: P) =>
     Effect.promise(() => searchParams).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(schema))
     )

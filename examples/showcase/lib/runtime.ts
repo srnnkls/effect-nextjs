@@ -1,7 +1,8 @@
 import * as RequestState from "@mcrovero/effect-nextjs/Headers"
 import * as Next from "@mcrovero/effect-nextjs/Next"
 import * as NextMiddleware from "@mcrovero/effect-nextjs/NextMiddleware"
-import { Context, DateTime, Duration, Effect, Layer, ManagedRuntime, Option, Schema } from "effect"
+import * as NextRuntime from "@mcrovero/effect-nextjs/NextRuntime"
+import { Context, DateTime, Duration, Effect, Layer, Option, Schema } from "effect"
 import { findUser, type User, UserNotFound } from "./domain"
 
 export class RequestId extends Context.Service<RequestId, { readonly value: string }>()("showcase/RequestId") {}
@@ -84,11 +85,7 @@ export const AuthedPage = BasePage.middleware(AuthMiddleware)
 export const BaseRoute = Next.make("showcase/BaseRoute", layerApp)
   .middleware(RequestIdMiddleware)
 
-const clockKey = Symbol.for("showcase/clockRuntime")
-
-const clockRuntime = ((globalThis as Record<symbol, unknown>)[clockKey] ??= ManagedRuntime.make(
-  Clock.layer
-)) as ManagedRuntime.ManagedRuntime<Clock, never>
+const clockRuntime = NextRuntime.make("showcase", Clock.layer)
 
 export const UptimePage = Next.makeWithRuntime("showcase/UptimePage", clockRuntime)
 

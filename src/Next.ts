@@ -8,9 +8,11 @@ import * as ManagedRuntime from "effect/ManagedRuntime"
 import type { Pipeable } from "effect/Pipeable"
 import { pipeArguments } from "effect/Pipeable"
 import type * as Schema from "effect/Schema"
+import { AsyncLocalStorage } from "node:async_hooks"
 import { executeWithRuntime } from "./internal/executor.js"
 import { createMiddlewareChain } from "./internal/middleware-chain.js"
 import type * as NextMiddleware from "./NextMiddleware.js"
+import { RequestContext } from "./RequestContext.js"
 
 /**
  * @since 0.5.0
@@ -126,11 +128,12 @@ const Proto = {
     const runtime = this.runtime
     return async (...args: A) => {
       const middlewares = this.middlewares
+      const inRequest = AsyncLocalStorage.snapshot()
 
       const program = Effect.gen(function*() {
         const context = yield* Effect.context<never>()
 
-        let handlerEffect = handler(...args)
+        let handlerEffect = inRequest(handler, ...args)
 
         if (middlewares.length > 0) {
           const tags = middlewares
@@ -142,7 +145,7 @@ const Proto = {
           )
         }
         return yield* handlerEffect
-      })
+      }).pipe(Effect.provideService(RequestContext, inRequest))
       if (runtime) {
         return executeWithRuntime(runtime, program as Effect.Effect<any, any, never>)
       }

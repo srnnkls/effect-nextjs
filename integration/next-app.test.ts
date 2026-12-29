@@ -202,6 +202,30 @@ describe("real Next.js integration", () => {
     )
   })
 
+  it("answers each request as itself while the runtime is still starting", async () => {
+    const requestIds = Array.from({ length: 12 }, (_, index) => `request-${index}`)
+
+    const answers = await Promise.all(
+      requestIds.map(async(requestId) => {
+        const response = await fetch(`${baseUrl}/api/cold-start`, { headers: { "x-request-id": requestId } })
+        return response.json()
+      })
+    )
+
+    expect(answers).toEqual(requestIds.map((requestId) => ({ requestId })))
+  })
+
+  it("hands Effect's own types to a client component", async () => {
+    const response = await fetch(`${baseUrl}/client-props`)
+
+    expect(response.status).toBe(200)
+    expect(extractPayload(await response.text())).toEqual({
+      arrival: "Some(shift-7)",
+      day: "2026-12-29",
+      span: "Monday to Friday"
+    })
+  })
+
   it("allows route handlers to set cookies through the library wrapper", async () => {
     const response = await fetch(`${baseUrl}/api/set-cookie`)
 
@@ -217,6 +241,13 @@ describe("real Next.js integration", () => {
 
     expect(response.status).toBe(307)
     expect(response.headers.get("location")).toBe("/redirect-target")
+  })
+
+  it("preserves redirect control flow in a real route handler", async () => {
+    const response = await fetch(`${baseUrl}/api/redirect`, { redirect: "manual" })
+
+    expect(response.status).toBe(307)
+    expect(response.headers.get("location")).toContain("/redirect-target")
   })
 
   it("preserves notFound control flow in a real Next page", async () => {

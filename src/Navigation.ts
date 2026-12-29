@@ -1,8 +1,9 @@
 /**
  * @since 0.30.0
  */
-import { Effect } from "effect"
-import { notFound, permanentRedirect, redirect } from "next/navigation.js"
+import type { Effect } from "effect"
+import { notFound, permanentRedirect, redirect } from "next/dist/client/components/navigation.react-server.js"
+import * as RequestContext from "./RequestContext.js"
 
 /**
  * Redirect to another route. This never returns.
@@ -12,7 +13,7 @@ import { notFound, permanentRedirect, redirect } from "next/navigation.js"
  */
 export const Redirect = (
   ...args: Parameters<typeof redirect>
-): Effect.Effect<never, never, never> => Effect.sync(() => redirect(...args))
+): Effect.Effect<never, never, never> => RequestContext.sync(() => redirect(...args))
 
 /**
  * Permanent redirect (308). This never returns.
@@ -22,7 +23,7 @@ export const Redirect = (
  */
 export const PermanentRedirect = (
   ...args: Parameters<typeof permanentRedirect>
-): Effect.Effect<never, never, never> => Effect.sync(() => permanentRedirect(...args))
+): Effect.Effect<never, never, never> => RequestContext.sync(() => permanentRedirect(...args))
 
 /**
  * Render the 404 page. This never returns.
@@ -30,4 +31,4 @@ export const PermanentRedirect = (
  * @since 0.30.0
  * @category navigation
  */
-export const NotFound: Effect.Effect<never, never, never> = Effect.sync(() => notFound())
+export const NotFound: Effect.Effect<never, never, never> = RequestContext.sync(() => notFound())

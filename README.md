@@ -9,17 +9,27 @@ Write your Next.js App Router pages, layouts, server components, routes, and act
 - **Composable middlewares**: Add auth and other cross‑cutting concerns in a clear, reusable way.
 - **Works with Next.js**: `redirect`, `notFound`, and other control‑flow behaviors just work. Also provides Effect versions of the utilities.
 - **Safe routing**: Decode route params and search params with Effect Schema for safer handlers.
+- **Typed client props**: Pass `Option`, `DateTime` and schema classes from server to client components.
 - **Cache‑ready**: Plays well with `@mcrovero/effect-react-cache` (react-cache wrapper) across pages, layouts, and components.
 
 > [!WARNING]
 > This library is in early alpha and is not ready for production use.
 
-### Getting Started
+### Example app
 
-1. Install `effect@3.20.0` or newer and the library in an existing Next.js 15+ application
+A complete Next.js application exercising every wrapper lives in [`examples/showcase`](examples/showcase). It covers pages, layouts, route handlers, all three middleware shapes, and each helper module, using Effect data structures throughout.
 
 ```sh
-pnpm add @mcrovero/effect-nextjs effect@^3.20.0
+pnpm install && pnpm build
+pnpm --filter effect-nextjs-showcase dev
+```
+
+### Getting Started
+
+1. Install `effect@4` and the library in an existing Next.js 15+ application
+
+```sh
+pnpm add @mcrovero/effect-nextjs effect@beta
 ```
 
 or create a new Next.js application first:
@@ -29,7 +39,7 @@ pnpx create-next-app@latest
 ```
 
 > [!IMPORTANT]
-> This library requires `effect >= 3.20.0`. Older Effect releases can lose Node.js `AsyncLocalStorage` request context under concurrent load.
+> This library requires `effect >= 4.0.0-beta.102` and is ESM-only, matching Effect v4. For the Effect v3 line, use `@mcrovero/effect-nextjs@0.32.x`.
 
 2. Define Next effect runtime
 
@@ -38,8 +48,8 @@ pnpx create-next-app@latest
 import { Next } from "@mcrovero/effect-nextjs"
 import { Layer } from "effect"
 
-const AppLive = Layer.empty // Your stateless layers
-export const BasePage = Next.make("BasePage", AppLive)
+const layerApp = Layer.empty // Your stateless layers
+export const BasePage = Next.make("BasePage", layerApp)
 ```
 
 > [!WARNING]
@@ -70,7 +80,7 @@ import { Layer, Schema } from "effect"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
 
-export class CurrentUser extends Context.Tag("CurrentUser")<CurrentUser, { id: string; name: string }>() {}
+export class CurrentUser extends Context.Service<CurrentUser, { id: string; name: string }>()("CurrentUser") {}
 
 // Middleware that provides CurrentUser and can fail with a string
 export class AuthMiddleware extends NextMiddleware.Tag<AuthMiddleware>()("AuthMiddleware", {
@@ -78,14 +88,13 @@ export class AuthMiddleware extends NextMiddleware.Tag<AuthMiddleware>()("AuthMi
   failure: Schema.String
 }) {}
 
-// Live implementation for the middleware
-export const AuthLive = Layer.succeed(
+export const layerAuth = Layer.succeed(
   AuthMiddleware,
   AuthMiddleware.of(() => Effect.succeed({ id: "123", name: "Ada" }))
 )
 
 // Create a typed page handler
-export const AuthenticatedPage = Next.make("BasePage", AuthLive).middleware(AuthMiddleware)
+export const AuthenticatedPage = Next.make("BasePage", layerAuth).middleware(AuthMiddleware)
 ```
 
 5. Use the middleware in a page and get the CurrentUser value
@@ -193,10 +202,10 @@ You should always validate the params and search params with Effect Schema.
 
 ```ts
 import { BasePage } from "@/lib/runtime"
-import { decodeParamsUnknown, decodeSearchParamsUnknown } from "@mcrovero/effect-nextjs/Params"
+import { decodeParamsUnknown, decodeSearchParamsUnknown, type UncheckedParams } from "@mcrovero/effect-nextjs/Params"
 import { Effect, Schema } from "effect"
 
-const HomePage = Effect.fn("HomePage")((props) =>
+const HomePage = Effect.fn("HomePage")((props: { params: UncheckedParams; searchParams: UncheckedParams }) =>
   Effect.all([
     decodeParamsUnknown(Schema.Struct({ id: Schema.optional(Schema.String) }))(props.params),
     decodeSearchParamsUnknown(Schema.Struct({ name: Schema.optional(Schema.String) }))(props.searchParams)
@@ -206,7 +215,7 @@ const HomePage = Effect.fn("HomePage")((props) =>
         Id: {params.id} Name: {searchParams.name}
       </div>
     )),
-    Effect.catchTag("ParseError", () => Effect.succeed(<div>Error decoding params</div>))
+    Effect.catch(() => Effect.succeed(<div>Error decoding params</div>))
   )
 )
 
@@ -223,7 +232,7 @@ import * as Effect from "effect/Effect"
 import { Layer, Schema } from "effect"
 import { Next, NextMiddleware } from "@mcrovero/effect-nextjs"
 
-export class CurrentUser extends Context.Tag("CurrentUser")<CurrentUser, { id: string; name: string }>() {}
+export class CurrentUser extends Context.Service<CurrentUser, { id: string; name: string }>()("CurrentUser") {}
 
 export class Wrapped extends NextMiddleware.Tag<Wrapped>()("Wrapped", {
   provides: CurrentUser,
@@ -231,7 +240,7 @@ export class Wrapped extends NextMiddleware.Tag<Wrapped>()("Wrapped", {
   wrap: true
 }) {}
 
-const WrappedLive = Layer.succeed(
+const layerWrapped = Layer.succeed(
   Wrapped,
   Wrapped.of(({ next }) =>
     Effect.gen(function* () {
@@ -245,53 +254,100 @@ const WrappedLive = Layer.succeed(
   )
 )
 
-const AppLive = Layer.mergeAll(WrappedLive)
-const Page = Next.make("Home", AppLive).middleware(Wrapped)
+const layerApp = Layer.mergeAll(layerWrapped)
+const Page = Next.make("Home", layerApp).middleware(Wrapped)
 ```
 
 ### Stateful layers
 
-When using a stateful layer there is no clean way to dispose it safely on HMR in development. You should define the Next runtime globally using `globalValue` from `effect/GlobalValue`.
+`NextRuntime.make` keeps one runtime per process for layers that hold something open, such as a connection pool. Next.js evaluates a module once per route bundle and again on every hot reload; each evaluation finds the runtime that already runs under the key. When the process receives `SIGINT` or `SIGTERM` the runtime closes, and the signal then ends the process.
 
 ```ts
-import { Next } from "@mcrovero/effect-nextjs"
-import { Effect, ManagedRuntime } from "effect"
-import { globalValue } from "effect/GlobalValue"
+import { Next, NextRuntime } from "@mcrovero/effect-nextjs"
+import { Context, Effect, Layer } from "effect"
 
-export class StatefulService extends Effect.Service<StatefulService>()("app/StatefulService", {
-  scoped: Effect.gen(function* () {
+export class StatefulService extends Context.Service<StatefulService, object>()("app/StatefulService", {
+  make: Effect.gen(function* () {
     yield* Effect.log("StatefulService scoped")
     yield* Effect.addFinalizer(() => Effect.log("StatefulService finalizer"))
     return {}
   })
 }) {}
 
-export const statefulRuntime = globalValue("BasePage", () => {
-  const managedRuntime = ManagedRuntime.make(StatefulService.Default)
-  process.on("SIGINT", () => {
-    managedRuntime.dispose()
-  })
-  process.on("SIGTERM", () => {
-    managedRuntime.dispose()
-  })
-  return managedRuntime
-})
-```
+export const statefulRuntime = NextRuntime.make("app", Layer.effect(StatefulService, StatefulService.make))
 
-Then you can use it directly using `Next.makeWithRuntime`.
-
-```ts
 export const BasePage = Next.makeWithRuntime("BasePage", statefulRuntime)
 ```
 
-Or you can extract the context you need from the stateful runtime and using it in a stateless layer.
-This way you'll get HMR for the stateless layer and clean disposal of the stateful runtime.
+A changed stateful layer takes effect when the process restarts. A layer that takes its context from the stateful runtime reloads with its module:
 
 ```ts
-const EphemeralLayer = Layer.effectContext(statefulRuntime.runtimeEffect.pipe(Effect.map((runtime) => runtime.context)))
+const EphemeralLayer = Layer.effectContext(statefulRuntime.contextEffect)
 
 export const BasePage = Next.make("BasePage", EphemeralLayer)
 ```
+
+### Request context
+
+Next.js finds the current request through `AsyncLocalStorage`. A fiber that waits for something requests share, such as the start of the runtime or a pooled connection, resumes in the async context of the request that released it. A direct call to `headers()` there answers for that other request.
+
+`Next.build` keeps the context each request arrived in, and `Headers`, `Navigation` and `Cache` read from it. After `yield* Cookies` or `yield* Headers` the fiber is back in its own request, so a `cookies.set` that follows directly is safe. Call any other Next.js function that reads the request through `RequestContext`:
+
+```ts
+import { RequestContext } from "@mcrovero/effect-nextjs"
+import { updateTag } from "next/cache"
+import { connection } from "next/server"
+
+const refresh = Effect.fn("refresh")(function* () {
+  yield* RequestContext.promise(() => connection())
+  yield* RequestContext.sync(() => updateTag("plan"))
+})
+```
+
+### Client components
+
+React sends plain data from a server component to a client component. An instance of a schema class is refused. An `Option`, a `HashSet` or a `DateTime` is sent as its JSON, so the client component receives a lookalike or a string where its type promises the real thing.
+
+`ClientProps` carries such props through a schema. It lives in a module of its own, because the exports of a `"use client"` module are references on the server, not values.
+
+```ts
+// app/plan/plan-props.ts
+import { Schema } from "effect"
+
+export const PlanProps = Schema.Struct({
+  arrival: Schema.Option(Schema.String),
+  now: Schema.DateTimeUtc
+})
+```
+
+```tsx
+// app/plan/plan.tsx
+"use client"
+
+import * as ClientProps from "@mcrovero/effect-nextjs/ClientProps"
+import { DateTime, Option } from "effect"
+import { PlanProps } from "./plan-props"
+
+export const Plan = ClientProps.component(PlanProps, ({ arrival, now }) => (
+  <p>
+    {DateTime.formatIsoDateUtc(now)} {Option.getOrElse(arrival, () => "nothing")}
+  </p>
+))
+```
+
+```tsx
+// app/plan/page.tsx
+import * as ClientProps from "@mcrovero/effect-nextjs/ClientProps"
+
+const PlanPage = Effect.fn("PlanPage")(function* () {
+  const now = yield* DateTime.now
+  return <Plan {...ClientProps.encode(PlanProps, { arrival: Option.some("shift-7"), now })} />
+})
+
+export default BasePage.build(PlanPage)
+```
+
+A component accepts only props encoded with its own schema. The decoded props keep their identity until the server sends new ones, so they are safe as hook dependencies. Import `ClientProps` by its path in client modules; the index is for the server. For state that lives in the client, use `@effect/atom-react`.
 
 ### Next.js Route Props Helpers Integration
 
@@ -312,7 +368,7 @@ const BlogPage = Effect.fn("BlogHandler")(function* (props: PageProps<"/blog/[sl
   )
 })
 
-export default Next.make("BlogPage", AppLive).build(BlØogPage)
+export default Next.make("BlogPage", layerApp).build(BlogPage)
 
 // Layout with parallel routes support
 const DashboardLayout = Effect.fn("DashboardLayout")(function* (props: LayoutProps<"/dashboard">) {
@@ -325,7 +381,7 @@ const DashboardLayout = Effect.fn("DashboardLayout")(function* (props: LayoutPro
     </div>
   )
 })
-export default Next.make("DashboardLayout", AppLive).build(DashboardLayout)
+export default Next.make("DashboardLayout", layerApp).build(DashboardLayout)
 ```
 
 See the official documentation: - [Next.js 15.5 – Route Props Helpers](https://nextjs.org/docs/app/getting-started/layouts-and-pages#route-props-helpers)
@@ -348,7 +404,7 @@ import { Effect, Layer, Option } from "effect"
 
 export const layerTracer = OtelTracer.layerGlobal.pipe(
   Layer.provide(
-    Layer.unwrapEffect(
+    Layer.unwrap(
       Effect.gen(function* () {
         const resource = yield* Effect.serviceOption(Resource.Resource)
         if (Option.isSome(resource)) {
@@ -364,9 +420,9 @@ export const layerTracer = OtelTracer.layerGlobal.pipe(
 and provide it to the Next runtime
 
 ```ts
-export const AppLiveWithTracer = AppLive.pipe(Layer.provideMerge(layerTracer))
+export const layerAppWithTracer = layerApp.pipe(Layer.provideMerge(layerTracer))
 ```
 
 ```ts
-export const BasePage = Next.make("BasePage", AppLiveWithTracer)
+export const BasePage = Next.make("BasePage", layerAppWithTracer)
 ```

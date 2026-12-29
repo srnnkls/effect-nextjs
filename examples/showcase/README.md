@@ -24,7 +24,7 @@ Then open <http://localhost:3000>.
 | `/dashboard/[userId]` | `Params.decodeParamsUnknown`, `Params.decodeSearchParamsUnknown`, `Navigation.NotFound`, a `provides` middleware |
 | `/request` | `Headers.Headers`, `Headers.Cookies`, `Headers.DraftMode` |
 | `/navigate` | `Navigation.Redirect`, `Navigation.PermanentRedirect`, `Navigation.NotFound` |
-| `/uptime` | `Next.makeWithRuntime` over a `ManagedRuntime` held across requests |
+| `/uptime` | `NextRuntime.make` and `Next.makeWithRuntime`, one runtime held across requests |
 | `/api/revalidate` | `Cache.RevalidatePath`, `Cache.RevalidateTag`, `Params.decodeParams` |
 | `/api/session` | `Headers.Cookies` mutation, which Next.js permits only in route handlers and server actions |
 

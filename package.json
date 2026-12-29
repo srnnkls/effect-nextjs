@@ -37,7 +37,8 @@
   },
   "peerDependencies": {
     "effect": "^4.0.0-beta.102",
-    "next": "^15 || ^16"
+    "next": "^15 || ^16",
+    "react": "^18.2.0 || ^19"
   },
   "devDependencies": {
     "@babel/cli": "^7.28.6",
@@ -51,6 +52,8 @@
     "@eslint/eslintrc": "^3.3.3",
     "@eslint/js": "^9.39.2",
     "@types/node": "^22.18.10",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
     "@typescript-eslint/eslint-plugin": "^8.53.1",
     "@typescript-eslint/parser": "^8.53.1",
     "babel-plugin-annotate-pure-calls": "^0.4.0",
@@ -61,6 +64,8 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-simple-import-sort": "^12.1.1",
     "eslint-plugin-sort-destructure-keys": "^2.0.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vitest": "^3.2.4"

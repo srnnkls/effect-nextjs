@@ -1,8 +1,9 @@
 /**
  * @since 0.30.0
  */
-import { Effect } from "effect"
+import type { Effect } from "effect"
 import { revalidatePath, revalidateTag } from "next/cache.js"
+import * as RequestContext from "./RequestContext.js"
 
 /**
  * Revalidate a specific path.
@@ -12,7 +13,7 @@ import { revalidatePath, revalidateTag } from "next/cache.js"
  */
 export const RevalidatePath = (
   ...args: Parameters<typeof revalidatePath>
-): Effect.Effect<void, never, never> => Effect.sync(() => revalidatePath(...args))
+): Effect.Effect<void, never, never> => RequestContext.sync(() => revalidatePath(...args))
 
 /**
  * Revalidate a cache tag.
@@ -22,4 +23,4 @@ export const RevalidatePath = (
  */
 export const RevalidateTag = (
   ...args: Parameters<typeof revalidateTag>
-): Effect.Effect<void, never, never> => Effect.sync(() => revalidateTag(...args))
+): Effect.Effect<void, never, never> => RequestContext.sync(() => revalidateTag(...args))

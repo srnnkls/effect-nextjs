@@ -1,8 +1,8 @@
 /**
  * @since 0.30.0
  */
-import { Effect } from "effect";
-import { permanentRedirect, redirect } from "next/navigation.js";
+import type { Effect } from "effect";
+import { permanentRedirect, redirect } from "next/dist/client/components/navigation.react-server.js";
 /**
  * Redirect to another route. This never returns.
  *

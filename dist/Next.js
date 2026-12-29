@@ -5,8 +5,10 @@ import { Effect } from "effect";
 import * as Context_ from "effect/Context";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import { pipeArguments } from "effect/Pipeable";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { executeWithRuntime } from "./internal/executor.js";
 import { createMiddlewareChain } from "./internal/middleware-chain.js";
+import { RequestContext } from "./RequestContext.js";
 /**
  * @since 0.5.0
  * @category constants
@@ -39,9 +41,10 @@ const Proto = {
     const runtime = this.runtime;
     return async (...args) => {
       const middlewares = this.middlewares;
+      const inRequest = AsyncLocalStorage.snapshot();
       const program = Effect.gen(function* () {
         const context = yield* Effect.context();
-        let handlerEffect = handler(...args);
+        let handlerEffect = inRequest(handler, ...args);
         if (middlewares.length > 0) {
           const tags = middlewares;
           handlerEffect = createMiddlewareChain(tags, tag => Context_.getUnsafe(context, tag), handlerEffect, {
@@ -49,7 +52,7 @@ const Proto = {
           });
         }
         return yield* handlerEffect;
-      });
+      }).pipe(Effect.provideService(RequestContext, inRequest));
       if (runtime) {
         return executeWithRuntime(runtime, program);
       }

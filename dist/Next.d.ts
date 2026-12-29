@@ -27,11 +27,12 @@ interface Any extends Pipeable {
  * Extracts the provided environment from a `Layer`.
  */
 type LayerSuccess<L> = L extends Layer.Layer<infer ROut, any, any> ? ROut : never;
+type MiddlewareProvidedBy<M, L> = Context_.Service.Identifier<M> extends LayerSuccess<L> ? [] : [error: "middleware is not provided by this handler's layer"];
 /**
  * @since 0.5.0
  * @category models
  */
-export interface Next<in out Tag extends string, out L extends Layer.Layer<any, any, any> | undefined, out Middleware extends NextMiddleware.TagClassAny = never> extends Pipeable {
+export interface Next<in out Tag extends string, in out L extends Layer.Layer<any, any, any> | undefined, out Middleware = never> extends Pipeable {
     new (_: never): object;
     readonly [TypeId]: TypeId;
     readonly _tag: Tag;
@@ -42,7 +43,7 @@ export interface Next<in out Tag extends string, out L extends Layer.Layer<any, 
      * Adds a middleware tag to this handler. The middleware must be satisfied by
      * the environment provided by `L`.
      */
-    middleware<M extends NextMiddleware.TagClassAny>(middleware: Context_.Service.Identifier<M> extends LayerSuccess<L> ? M : never): Next<Tag, L, Middleware | M>;
+    middleware<M extends NextMiddleware.TagClassAny>(middleware: M, ...check: MiddlewareProvidedBy<M, L>): Next<Tag, L, Middleware | M>;
     /**
      * Finalizes the handler by supplying an Effect-based implementation and
      * returns an async function compatible with Next.js.

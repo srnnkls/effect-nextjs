@@ -23,4 +23,10 @@ export * as NextMiddleware from "./NextMiddleware.js";
  * @category params
  */
 export * as Params from "./Params.js";
+/** @since 0.33.0 */
+export * as ClientProps from "./ClientProps.js";
+/** @since 0.33.0 */
+export * as NextRuntime from "./NextRuntime.js";
+/** @since 0.33.0 */
+export * as RequestContext from "./RequestContext.js";
 //# sourceMappingURL=index.js.map

@@ -1,27 +1,24 @@
-/**
- * @since 0.30.0
- */
-import { Effect } from "effect";
 import { cookies, draftMode, headers } from "next/headers.js";
+import * as RequestContext from "./RequestContext.js";
 /**
  * Access request cookies.
  *
  * @since 0.30.0
  * @category request
  */
-export const Cookies = /*#__PURE__*/Effect.promise(() => cookies());
+export const Cookies = /*#__PURE__*/RequestContext.promise(() => cookies());
 /**
  * Access request headers.
  *
  * @since 0.30.0
  * @category request
  */
-export const Headers = /*#__PURE__*/Effect.promise(() => headers());
+export const Headers = /*#__PURE__*/RequestContext.promise(() => headers());
 /**
  * Access draft mode helpers.
  *
  * @since 0.30.0
  * @category request
  */
-export const DraftMode = /*#__PURE__*/Effect.promise(() => draftMode());
+export const DraftMode = /*#__PURE__*/RequestContext.promise(() => draftMode());
 //# sourceMappingURL=Headers.js.map

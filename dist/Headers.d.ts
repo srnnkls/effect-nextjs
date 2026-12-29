@@ -1,7 +1,7 @@
 /**
  * @since 0.30.0
  */
-import { Effect } from "effect";
+import type { Effect } from "effect";
 import { cookies, draftMode, headers } from "next/headers.js";
 /**
  * Access request cookies.
